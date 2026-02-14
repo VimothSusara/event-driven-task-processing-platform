@@ -20,7 +20,7 @@ export class TasksEventsController {
     @Payload() event: TaskProcessingEvent,
     @Ctx() context: KafkaContext,
   ) {
-    const { taskId, userId, title } = event;
+    const { taskId } = event;
     const message = context.getMessage();
     const topic = context.getTopic();
     const partition = context.getPartition();
@@ -30,8 +30,7 @@ export class TasksEventsController {
     );
 
     try {
-      await this.tasksService.updateTask(taskId, userId, 'PROCESSING', title);
-      this.logger.log(`Task ${taskId} status updated to PROCESSING`);
+      await this.tasksService.updateTaskStatusFromEvent(taskId, 'PROCESSING');
     } catch (error) {
       this.logger.error(`Failed to update task ${taskId} status:`, error);
     }
@@ -42,7 +41,7 @@ export class TasksEventsController {
     @Payload() event: TaskProcessingEvent,
     @Ctx() context: KafkaContext,
   ) {
-    const { taskId, userId, title } = event;
+    const { taskId } = event;
     const message = context.getMessage();
     const topic = context.getTopic();
     const partition = context.getPartition();
@@ -52,8 +51,7 @@ export class TasksEventsController {
     );
 
     try {
-      await this.tasksService.updateTask(taskId, userId, 'COMPLETED', title);
-      this.logger.log(`Task ${taskId} status updated to COMPLETED`);
+      await this.tasksService.updateTaskStatusFromEvent(taskId, 'COMPLETED');
     } catch (error) {
       this.logger.error(`Failed to update task ${taskId} status:`, error);
     }
@@ -64,7 +62,7 @@ export class TasksEventsController {
     @Payload() event: TaskProcessingEvent,
     @Ctx() context: KafkaContext,
   ) {
-    const { taskId, userId, title } = event;
+    const { taskId } = event;
     const message = context.getMessage();
     const topic = context.getTopic();
     const partition = context.getPartition();
@@ -74,8 +72,7 @@ export class TasksEventsController {
     );
 
     try {
-      await this.tasksService.updateTask(taskId, userId, 'FAILED', title);
-      this.logger.log(`Task ${taskId} status updated to FAILED`);
+      await this.tasksService.updateTaskStatusFromEvent(taskId, 'FAILED');
     } catch (error) {
       this.logger.error(`Failed to update task ${taskId} status:`, error);
     }
