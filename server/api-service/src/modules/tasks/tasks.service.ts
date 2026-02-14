@@ -23,11 +23,11 @@ export class TasksService implements OnModuleInit {
   ) {}
 
   async onModuleInit() {
-    // Subscribe to response topics if needed.
-    // this.kafkaClient.subscribeToResponseOf(KAFKA_TOPICS.TASK_CREATED);
+    // Subscribe to topics we'll be emitting to (ensures topics exist)
+    this.kafkaClient.subscribeToResponseOf(KAFKA_TOPICS.TASK_CREATED);
 
     await this.kafkaClient.connect();
-    this.logger.log('Kafka client connected.');
+    this.logger.log('Kafka client connected and topics subscribed');
   }
 
   async createTask(userId: string, title: string) {
@@ -53,7 +53,9 @@ export class TasksService implements OnModuleInit {
       this.kafkaClient.emit(KAFKA_TOPICS.TASK_CREATED, event);
       this.logger.log(`Task created event emitted: ${task.id}`);
     } catch (error) {
-      this.logger.error(`Failed to emit task.created event: ${error.message}`);
+      this.logger.error(
+        `Failed to emit task.created event: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
     }
 
     return task;
@@ -132,5 +134,66 @@ export class TasksService implements OnModuleInit {
     });
 
     return updatedTask;
+  }
+
+  async deleteTask(taskId: string, userId: string) {
+    const task = await this.prisma.task.findFirst({
+      where: {
+        id: taskId,
+        userId,
+        active: true,
+      },
+    });
+
+    if (!task) {
+      throw new NotFoundException('Task not found');
+    }
+
+    return this.prisma.task.update({
+      where: { id: taskId },
+      data: { active: false },
+      select: TaskSelect,
+    });
+  }
+
+  /**
+   * Update task status from event (internal use only)
+   * This method bypasses user ownership checks and duplicate status validation
+   * because events are trusted and should be idempotent
+   */
+  async updateTaskStatusFromEvent(
+    taskId: string,
+    status: TaskStatus,
+  ): Promise<void> {
+    try {
+      const task = await this.prisma.task.findUnique({
+        where: { id: taskId },
+        select: { id: true, status: true },
+      });
+
+      if (!task) {
+        this.logger.warn(`Task ${taskId} not found for status update`);
+        return;
+      }
+
+      // Skip update if already at this status (idempotent)
+      if (task.status === status) {
+        this.logger.debug(`Task ${taskId} already has status ${status}`);
+        return;
+      }
+
+      await this.prisma.task.update({
+        where: { id: taskId },
+        data: { status },
+      });
+
+      this.logger.log(`Task ${taskId} status updated to ${status}`);
+    } catch (error) {
+      this.logger.error(
+        `Failed to update task ${taskId} status from event:`,
+        error,
+      );
+      // Don't throw - we don't want to crash the consumer
+    }
   }
 }
